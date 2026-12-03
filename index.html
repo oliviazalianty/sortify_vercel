@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sortify - Analisis Nilai Mahasiswa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#beranda"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>Sortify</a>
+  <nav aria-label="Menu utama">
+    <a href="#beranda">Beranda</a>
+    <a href="#data">Data</a>
+    <a href="#uji">Pengujian</a>
+    <a href="#teori">Teori</a>
+    <a href="#infografis">Infografis</a>
+  </nav>
+</header>
+
+<main>
+{% if data_error %}<p class="alert">{{ data_error }} Letakkan file CSV satu folder dengan app.py.</p>{% endif %}
+
+<section class="page" id="beranda">
+  <div class="stage">
+    <div class="stage-head">
+      <h1>Lihat nilai mahasiswa tersusun, langkah demi langkah</h1>
+      <p>Setiap batang adalah nilai asli yang diambil acak dari data. Pilih algoritma, lalu tekan Mulai.</p>
+    </div>
+    <div class="bars" id="viz" role="img" aria-label="Animasi pengurutan nilai"></div>
+    <div class="controls">
+      <label>Algoritma<select id="viz-algo">{% for a in algorithms %}<option>{{ a }}</option>{% endfor %}</select></label>
+      <label>Kecepatan<input id="viz-speed" type="range" min="1" max="100" value="60"></label>
+      <div class="buttons"><button class="btn gold" id="viz-play">Mulai</button><button class="btn ghost" id="viz-shuffle">Acak data</button></div>
+    </div>
+    <p class="counter" aria-live="polite"><span>Perbandingan <b id="viz-cmp">0</b></span><span>Perpindahan <b id="viz-mov">0</b></span><span id="viz-state">Siap</span></p>
+  </div>
+
+  <dl class="stats">
+    <div><dt>Mahasiswa</dt><dd data-int="{{ summary.total }}">{{ summary.total }}</dd></div>
+    <div><dt>Rata-rata</dt><dd>{{ "%.2f"|format(summary.average) }}</dd></div>
+    <div><dt>Median</dt><dd>{{ "%.2f"|format(summary.median) }}</dd></div>
+    <div><dt>Tertinggi</dt><dd>{{ "%.2f"|format(summary.highest) }}</dd></div>
+    <div><dt>Terendah</dt><dd>{{ "%.2f"|format(summary.lowest) }}</dd></div>
+  </dl>
+
+  <div class="two">
+    <article class="card"><h2>Sebaran nilai</h2><p class="muted">Jumlah mahasiswa per rentang 5 poin. Sentuh batang untuk rinciannya.</p><div class="histogram" id="histogram"></div><p class="counter dark" id="hist-info">&nbsp;</p></article>
+    <article class="card"><h2>Rata-rata per program studi</h2><div id="prodi-bars"></div></article>
+  </div>
+</section>
+
+<section class="page" id="data">
+  <h1>Data mahasiswa</h1>
+  <div class="card">
+    <div class="filters">
+      <label class="wide">Cari<input id="q" type="search" placeholder="NIM, nama, atau prodi"></label>
+      <label>Program studi<select id="prodi"><option value="">Semua</option>{% for p in prodi %}<option>{{ p }}</option>{% endfor %}</select></label>
+      <label>Urutkan dengan<select id="algorithm"><option value="">Urutan asli</option>{% for a in algorithms %}<option>{{ a }}</option>{% endfor %}</select></label>
+      <label>Arah<select id="order"><option value="desc">Nilai tertinggi dulu</option><option value="asc">Nilai terendah dulu</option></select></label>
+    </div>
+    <div class="table-head"><p id="status" aria-live="polite">Memuat data…</p><a class="btn line" id="export" href="/api/export">Unduh CSV</a></div>
+    <div class="scroll"><table class="students"><thead><tr><th>No</th><th>NIM</th><th>Nama</th><th>Program studi</th><th class="num">Nilai</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="pager"><button class="btn line" id="prev">Sebelumnya</button><span id="page-info"></span><button class="btn line" id="next">Berikutnya</button></div>
+  </div>
+</section>
+
+<section class="page" id="uji">
+  <h1>Uji kecepatan algoritma</h1>
+  <div class="card">
+    <div class="filters">
+      <label class="wide">Ukuran data<select id="size"><option value="1000">1.000 data (cepat, hemat jatah CPU)</option><option value="5000">5.000 data</option><option value="10000">10.000 data</option><option value="all">Semua ukuran (dengan grafik pertumbuhan)</option></select></label>
+      <div class="buttons"><button class="btn" id="run">Mulai pengujian</button></div>
+    </div>
+    <div class="progress"><div id="progress"></div></div>
+    <p id="bench-msg" aria-live="polite">Belum ada hasil. Di hosting gratis, data besar butuh waktu lebih lama. Biarkan halaman tetap terbuka.</p>
+  </div>
+  <div id="bench-results" hidden>
+    <article class="card"><h2 id="rank-title">Peringkat waktu eksekusi</h2><div id="ranking"></div></article>
+    <article class="card" id="growth-card"><h2>Pertumbuhan waktu saat data bertambah</h2><div id="growth"></div></article>
+    <article class="card"><h2>Rincian waktu (detik)</h2><div class="scroll"><table id="matrix"></table></div></article>
+  </div>
+</section>
+
+<section class="page" id="teori">
+  <h1>Kompleksitas algoritma</h1>
+  <div class="card scroll"><table><thead><tr><th>Algoritma</th><th>Terbaik</th><th>Rata-rata</th><th>Terburuk</th><th>Ruang</th></tr></thead><tbody>
+  {% for c in complexities %}<tr><th scope="row">{{ c.name }}</th><td>{{ c.best }}</td><td>{{ c.average }}</td><td>{{ c.worst }}</td><td>{{ c.space }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="explain">
+    <details open><summary>Bubble Sort</summary><p>Membandingkan dua elemen bersebelahan dan menukarnya bila urutannya salah. Nilai terbesar terdorong ke ujung pada setiap putaran. Mudah dipahami, lambat untuk data besar.</p></details>
+    <details><summary>Selection Sort</summary><p>Mencari nilai terkecil dari bagian yang belum terurut, lalu menaruhnya di depan. Pertukarannya sedikit, tetapi perbandingannya selalu banyak.</p></details>
+    <details><summary>Insertion Sort</summary><p>Mengambil satu elemen dan menyisipkannya ke posisi yang tepat, seperti menyusun kartu. Sangat baik untuk data kecil atau hampir terurut.</p></details>
+    <details><summary>Merge Sort</summary><p>Membelah data sampai kecil, lalu menggabungkannya kembali secara terurut. Waktunya konsisten, tetapi butuh memori tambahan.</p></details>
+    <details><summary>Quick Sort</summary><p>Memilih pivot, memisahkan nilai yang lebih kecil dan lebih besar, lalu mengulanginya. Umumnya sangat cepat, dengan kasus terburuk O(n²).</p></details>
+  </div>
+</section>
+
+<section class="page" id="infografis">
+  <h1>Infografis hasil</h1>
+  <div class="card" id="poster-empty"><p>Jalankan pengujian dulu agar infografis terisi.</p><a class="btn" href="#uji">Buka uji kecepatan</a></div>
+  <div id="poster-wrap" hidden>
+    <article class="poster">
+      <header><b>Sortify</b><h2>Algoritma mana yang paling cepat?</h2><p id="poster-sub"></p></header>
+      <div class="poster-body">
+        <p class="winner" id="winner"></p>
+        <div id="poster-rank"></div>
+        <h3>Peta kompleksitas</h3>
+        <table><thead><tr><th>Algoritma</th><th>Terbaik</th><th>Rata-rata</th><th>Terburuk</th></tr></thead><tbody>{% for c in complexities %}<tr><td>{{ c.name }}</td><td>{{ c.best }}</td><td>{{ c.average }}</td><td>{{ c.worst }}</td></tr>{% endfor %}</tbody></table>
+        <h3>Kesimpulan</h3><p id="conclusion"></p>
+      </div>
+    </article>
+    <div class="buttons end"><button class="btn" id="print">Cetak atau simpan PDF</button></div>
+  </div>
+</section>
+</main>
+<footer>Proyek Struktur Data: algoritma sorting</footer>
+<script>const SUMMARY = {{ summary|tojson }};
+const SIZES = {{ sizes|tojson }};</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
